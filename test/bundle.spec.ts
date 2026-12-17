@@ -242,6 +242,17 @@ describe('the published bundles', () => {
     expect(late).toEqual([]);
   });
 
+  it('stops retention for every copy when one calls bus.retain(false)', async () => {
+    runScript();
+    const a = await loadCopy();
+    const b = await loadCopy();
+
+    a.bus.retain?.(false);
+    b.bus.emit('a', 1);
+
+    expect(b.bus.peek('a')).toBeUndefined();
+  });
+
   it('uses a newer bus already at the key', async () => {
     const emit = vi.fn();
     const newer = { protocol: 2, version: '9.0.0', emit, on: vi.fn(), peek: vi.fn(), extra: 1 };

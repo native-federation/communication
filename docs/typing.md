@@ -13,7 +13,7 @@ export {}; // keeps the file a module, so this adds to the package's types inste
 declare module '@softarc/native-federation-communication' {
   interface Channels {
     'cart:changed': { count: number };
-    // command: emit with { retain: false }
+    // command: emit through channel('ui:toast', { retain: false })
     'ui:toast': { text: string };
   }
 }
@@ -47,12 +47,11 @@ channel's value type as `import('@softarc/native-federation-communication').Chan
   where you can see it: `bus.peek('legacy:cart') as Cart | undefined`.
 - **A union of names takes a union of values.** With `name: 'cart:changed' | 'ui:toast'`,
   `bus.emit(name, value)` accepts either channel's value. Emit with a literal name.
-- **Commands.** The types can't require `{ retain: false }`. Mark commands in the declaration, as
-  above, and emit them through one typed helper:
+- **Commands.** The types can't require `retain: false`. Mark commands in the declaration, as above,
+  and emit them through one shared [handle](#typed-handles):
 
   ```ts
-  export const showToast = (toast: ChannelValue<'ui:toast'>): void =>
-    bus.emit('ui:toast', toast, { retain: false });
+  export const toast = channel('ui:toast', { retain: false });
   ```
 
 - **Other deploys.** Types are checked per build. A producer deployed with a newer declaration can
@@ -61,26 +60,11 @@ channel's value type as `import('@softarc/native-federation-communication').Chan
 
 ## Typed handles
 
-To name a channel once and get its value type from `Channels`, wrap it in a handle:
+[`channel`](./api.md#channelname-options) names a channel once and gets its value type from `Channels`:
 
 ```ts
-import {
-  bus,
-  type ChannelName,
-  type ChannelValue,
-  type EmitOptions,
-  type OnOptions,
-} from '@softarc/native-federation-communication';
+import { channel } from '@softarc/native-federation-communication';
 
-export const channel = <K extends ChannelName>(name: K) => ({
-  emit: (value: ChannelValue<K>, options?: EmitOptions) => bus.emit(name, value, options),
-  on: (listener: (value: ChannelValue<K>) => void, options?: OnOptions) =>
-    bus.on(name, listener, options),
-  peek: () => bus.peek(name),
-});
-```
-
-```ts
 export const cartChanged = channel('cart:changed');
 cartChanged.emit({ count: 3 });
 cartChanged.on(({ count }) => {});
@@ -89,20 +73,22 @@ cartChanged.on(({ count }) => {});
 ## Strict channel names
 
 `bus` accepts any name, so a typo becomes a new channel. To make a typo a compile error, use a view
-that only takes declared names:
+that only takes declared names. It leaves out `emit`'s deprecated `retain` option:
 
 ```ts
 import {
   bus,
+  channel,
+  type Channel,
+  type ChannelOptions,
   type Channels,
-  type EmitOptions,
   type OnOptions,
   type Unsubscribe,
 } from '@softarc/native-federation-communication';
 
 // Accepts declared channels only, so a misspelt name is a compile error.
 export type StrictBus = {
-  emit<K extends keyof Channels>(channel: K, value: Channels[K], options?: EmitOptions): void;
+  emit<K extends keyof Channels>(channel: K, value: Channels[K]): void;
   on<K extends keyof Channels>(
     channel: K,
     listener: (value: Channels[K]) => void,
@@ -112,6 +98,11 @@ export type StrictBus = {
 };
 
 export const strictBus = bus as StrictBus;
+
+export const strictChannel: <K extends keyof Channels>(
+  name: K,
+  options?: ChannelOptions
+) => Channel<K> = channel;
 ```
 
 ## Sharing the declarations

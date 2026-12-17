@@ -70,6 +70,11 @@ Every 4.x release keeps these promises:
 - **Any 4.x copy works with a bus that any other 4.x copy installed**, older or newer. The bus
   behaves as the copy that installed it does, so code that needs behaviour added in a later 4.x
   checks [`protocol`](#the-protocol) first. `protocol` is `1` in 4.0.0.
+- **`bus.retain` is new in 4.1.0**, as an optional member. It changes retention for every copy on the
+  page, 4.0.0 copies included, but only if a 4.1.0 or later copy installed the bus.
+- **Exports are only added.** `channel` is new in 4.1.0. It works with a bus from any 4.x copy, but a
+  build that imports it needs a copy of 4.1.0 or later: if the package is shared and the page serves
+  4.0.0, the import fails. Upgrade the shared copy first, or `skip` the package in that remote.
 - **The interfaces you implement, `Transport` and `TapListener`, only gain optional members.**
 - **The cross-tab wire name and the envelope stay as they are**, and transports carry only
   `channel`, `value` and `retain`.

@@ -110,6 +110,22 @@ describe('busFrom', () => {
     }
   });
 
+  it('forwards retain, and has none while the bus behind it has none', () => {
+    const source = createBus();
+    let current: NativeFederationBus | undefined;
+    const bus = busFrom(() => current);
+
+    // An older installed bus, or none at all.
+    expect(bus.retain).toBeUndefined();
+    current = new ClassBus();
+    expect(bus.retain).toBeUndefined();
+
+    current = source;
+    bus.retain?.(false);
+    source.emit('a', 1);
+    expect(source.peek('a')).toBeUndefined();
+  });
+
   it('calls tap as a method of the bus, so a class-based bus can be tapped and connected', () => {
     const source = new ClassBus();
     const bus = busFrom(() => source);

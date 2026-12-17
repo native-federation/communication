@@ -168,6 +168,66 @@ describe('createBus', () => {
     });
   });
 
+  describe('retain()', () => {
+    it('stops retaining for every later emit, and starts again', () => {
+      const bus = createBus();
+
+      bus.retain!(false);
+      bus.emit('a', 1);
+      expect(bus.peek('a')).toBeUndefined();
+
+      bus.retain!(true);
+      bus.emit('a', 2);
+      expect(bus.peek('a')).toBe(2);
+    });
+
+    it('keeps what was retained until the next emit on that channel', () => {
+      const bus = createBus();
+      bus.emit('a', 1);
+      bus.emit('b', 1);
+
+      bus.retain!(false);
+      bus.emit('a', 2);
+
+      expect(bus.peek('a')).toBeUndefined();
+      expect(bus.peek('b')).toBe(1);
+    });
+
+    it('gives way to an explicit retain', () => {
+      const bus = createBus();
+
+      bus.retain!(false);
+      bus.emit('a', 1, { retain: true });
+      bus.emit('b', 1, { retain: undefined });
+
+      expect(bus.peek('a')).toBe(1);
+      expect(bus.peek('b')).toBeUndefined();
+    });
+
+    it('covers tap.emit and reports the effective retain to taps', () => {
+      const bus = createBus();
+      const seen = vi.fn();
+      bus.tap!('logger', seen);
+      const bridge = bus.tap!('bridge', () => {})!;
+
+      bus.retain!(false);
+      bus.emit('a', 1);
+      bridge.emit('a', 2);
+      bridge.emit('a', 3, { retain: true });
+
+      expect(seen.mock.calls.map(([envelope]) => envelope.retain)).toEqual([false, false, true]);
+    });
+
+    it('is per bus', () => {
+      const other = createBus();
+      createBus().retain!(false);
+
+      other.emit('a', 1);
+
+      expect(other.peek('a')).toBe(1);
+    });
+  });
+
   describe('retain: false', () => {
     it('clears the retained value, so a late on gets nothing and peek is undefined', () => {
       bus.emit('a', 1);
