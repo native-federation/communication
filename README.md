@@ -28,7 +28,7 @@ There are two roles:
 2. **The host and every remote import `bus`** and talk over named channels:
 
    ```js
-   import { bus } from '@softarc/native-federation-communication';
+   import { bus, channel } from '@softarc/native-federation-communication';
 
    // checkout: publish state on the 'cart:changed' channel
    bus.emit('cart:changed', { count: 3 });
@@ -38,7 +38,8 @@ There are two roles:
    off(); // when the header is torn down
 
    // a command: only the listeners subscribed right now get it, and nothing is kept for later ones
-   bus.emit('ui:toast', { text: 'Added to cart' }, { retain: false });
+   const toast = channel('ui:toast', { retain: false });
+   toast.emit({ text: 'Added to cart' });
    ```
 
 A remote never installs a bus. If the host hasn't installed one, `bus` drops every call and logs a

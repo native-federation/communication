@@ -1,6 +1,5 @@
 import type {
   Bus,
-  EmitOptions,
   Listener,
   OnOptions,
   Tap,
@@ -22,6 +21,7 @@ export const VERSION = __NF_COMMUNICATION_VERSION__;
 type Sub = { fn: Listener<unknown>; signal?: AbortSignal };
 type Task = () => void;
 type State = {
+  retainByDefault: boolean;
   retained: Map<string, unknown>;
   subs: Map<string, Set<Sub>>;
   taps: Map<string, TapListener>;
@@ -29,8 +29,9 @@ type State = {
   enqueue: (task: Task) => void;
 };
 
-// undefined means the default (on); anything else goes through Boolean(), so `{ replay: 0 }` is off.
-const enabled = (option: unknown): boolean => option === undefined || Boolean(option);
+// undefined means the default; anything else goes through Boolean(), so `{ replay: 0 }` is off.
+const enabled = (option: unknown, byDefault = true): boolean =>
+  option === undefined ? byDefault : Boolean(option);
 
 // hold() runs a step now; anything enqueued meanwhile is delivered after it, by the outermost call.
 function createQueue() {
@@ -53,10 +54,11 @@ function createQueue() {
 }
 
 // Taps observe after the listeners, in the same task, so they see emits in delivery order.
-function emitter({ retained, subs, taps, enqueue }: State, source?: TapListener) {
-  return (channel: string, value: unknown, options?: EmitOptions): void => {
+function emitter(state: State, source?: TapListener) {
+  const { retained, subs, taps, enqueue } = state;
+  return (channel: string, value: unknown, options?: { retain?: boolean }): void => {
     assertChannel(channel);
-    const retain = enabled(options?.retain);
+    const retain = enabled(options?.retain, state.retainByDefault);
     if (retain) retained.set(channel, value);
     else retained.delete(channel);
     // The snapshots are who listened at emit time; the live checks drop whoever left since.
@@ -115,7 +117,7 @@ function opener(state: State) {
     const live = (): boolean => taps.get(name) === own;
     const emit = emitter(state, own);
     return {
-      emit: (channel: string, value: unknown, options?: EmitOptions) => {
+      emit: (channel: string, value: unknown, options?: { retain?: boolean }) => {
         if (live()) emit(channel, value, options);
       },
       replay: () => {
@@ -135,7 +137,13 @@ function opener(state: State) {
 
 export function createBus(): Bus {
   const retained = new Map<string, unknown>();
-  const state: State = { retained, subs: new Map(), taps: new Map(), ...createQueue() };
+  const state: State = {
+    retainByDefault: true,
+    retained,
+    subs: new Map(),
+    taps: new Map(),
+    ...createQueue(),
+  };
 
   // The untyped implementation can't satisfy Bus's generic signatures; it is checked against the global shape.
   const instance = {
@@ -148,6 +156,9 @@ export function createBus(): Bus {
       return retained.get(channel);
     },
     tap: opener(state),
+    retain: (value: boolean): void => {
+      state.retainByDefault = enabled(value);
+    },
   } satisfies NativeFederationBus;
   return Object.freeze(instance) as Bus;
 }
