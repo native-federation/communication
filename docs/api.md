@@ -56,7 +56,7 @@ type Bus = {
   ): () => void;
   peek(channel: string): unknown;
   tap?(name: string, listener: TapListener): Tap | undefined; // see tap below
-  retain?(enabled: boolean): void; // since 4.1.0
+  retain?(channel: string, enabled: boolean): void; // since 4.1.0
 };
 ```
 
@@ -64,7 +64,7 @@ A value can be anything, functions included. `Bus` is the typed view (see [Typin
 `NativeFederationBus` is the untyped shape declared for `__NF_BUS__`. Write code against `Bus`.
 
 **Options.** A missing or `undefined` option means its default: `true`, unless
-[`bus.retain`](#retainenabled) changed it for `retain`. Any other value is read as a
+[`bus.retain`](#retainchannel-enabled) changed `retain`'s for the channel. Any other value is read as a
 boolean, so `{ retain: 0 }` means `{ retain: false }` and `{ retain: 'false' }` retains. Unknown
 options are ignored. The one exception is an explicit `{ bus: undefined }`, such as an iframe without
 a bus, which never means the installed bus: `connectTransport` [refuses](#a-refused-connection) it and
@@ -85,7 +85,7 @@ listener is subscribed.
 ## `emit(channel, value, options?)`
 
 Delivers `value` to the channel's listeners and makes it the channel's retained value, unless
-retention is [turned off](#retainenabled).
+retention is [turned off](#retainchannel-enabled) for it.
 
 ```js
 bus.emit('cart:changed', { count: 3 });
@@ -94,13 +94,13 @@ bus.peek('cart:changed'); // { count: 3 }
 
 `emit` returns nothing.
 
-**The `retain` option is deprecated.** Set it once per channel with
-[`channel`](#channelname-options), or for the whole bus with [`retain`](#retainenabled). It
-keeps working in every 4.x release: with `{ retain: false }` the value is a command, as described
-there. Editors and lint rules mark it on the package's `bus` only, not on a bus from `createBus()` or
+**The `retain` option is deprecated.** Set it once, for your own emits with
+[`channel`](#channelname-options) or for everyone's on the channel with
+[`retain`](#retainchannel-enabled). It keeps working in every 4.x release: with `{ retain: false }` the
+value is a command, as described under `channel`. Editors and lint rules mark it on the package's `bus` only, not on a bus from `createBus()` or
 `busFrom`. typescript-eslint's `no-deprecated` also reports `bus.emit` where it isn't called, such as
-`const { emit } = bus`; that use is not deprecated. `tap.emit`'s `retain` is not deprecated, since a bridge passes on the `retain` of each
-envelope.
+`const { emit } = bus`; that use is not deprecated. `tap.emit`'s `retain` is not deprecated, since a
+bridge passes on the `retain` of each envelope.
 
 ## `on(channel, listener, options?)`
 
@@ -133,32 +133,34 @@ controller.abort(); // same as calling off
 Returns the channel's retained value, or `undefined` if there is none. A retained `undefined` looks
 the same as none.
 
-## `retain(enabled)`
+## `retain(channel, enabled)`
 
-Turns retention on or off for **everyone on this bus**: every later emit, from every copy of the
-package and on every channel. A new bus retains.
+Turns retention on or off for **one channel, for everyone on this bus**: every later emit on it, from
+every copy of the package. Every channel starts with retention on.
 
 ```js
-bus.retain?.(false);
-bus.emit('cart:changed', { count: 3 });
-bus.peek('cart:changed'); // undefined
+bus.retain?.('ui:toast', false);
+bus.emit('ui:toast', { text: 'Saved' });
+bus.peek('ui:toast'); // undefined
 
-bus.retain?.(true); // later emits are retained again
+bus.retain?.('ui:toast', true); // later emits are retained again
 ```
 
-- **Call it in the host, right after installing the bus.** The last call wins, and emits before it are
-  not affected. After `retain(false)`, remotes that rely on replay or `peek` for state get nothing.
-- **It belongs to one bus, not to the page or the package.** So on a server with
-  a bus per request, set it [on each request's bus](./recipes.md#server-side-rendering). A call at boot
-  reaches the inert bus and does nothing.
+- **Call it once, before the first emit**, for example in the host right after installing the bus. The
+  last call wins, whoever makes it, and emits before it are not affected. After
+  `retain(channel, false)`, listeners that rely on replay or `peek` for that channel get nothing.
+- **It belongs to one bus, not to the page or the package.** So on a server with a bus per request, set
+  it [on each request's bus](./recipes.md#server-side-rendering). A call at boot reaches the inert bus
+  and does nothing.
 - **Call it as `bus.retain?.(…)`.** A bus installed by a 4.0.0 copy and an
   [inert bus](#without-an-installed-bus) don't have it, so there the call does nothing and emits are
-  handled as before.
+  handled as before. A [`channel`](#channelname-options) handle with `retain: false` works on every 4.x
+  bus.
 - **An explicit setting wins**: `channel(name, { retain: true })` still retains, and so does an
   envelope that arrives over a transport with `retain: true`.
-- **Values retained earlier stay** until the next emit on their channel, which clears them.
-- **It crosses a bridge.** After `retain(false)`, a plain emit is sent with `retain: false`, so on a
-  connected channel it also clears the value retained on the other side, such as another tab.
+- **A value retained earlier stays** until the next emit on the channel, which clears it.
+- **It crosses a bridge.** After `retain(channel, false)`, a plain emit is sent with `retain: false`,
+  so on a connected channel it also clears the value retained on the other side, such as another tab.
 
 ## `channel(name, options?)`
 
@@ -187,9 +189,10 @@ toast.peek(); // undefined
 - **`{ retain: false }`** makes every emit through the handle a command: only the listeners subscribed
   at this moment get it, and the channel's retained value is cleared, so a later `on` replays nothing
   and `peek` returns `undefined`. `{ retain: true }` always retains. Without the option the handle
-  follows [`bus.retain`](#retainenabled), which starts at `true`.
+  follows [`bus.retain`](#retainchannel-enabled), which starts at `true`.
 - **The setting belongs to the handle, not the channel.** A `bus.emit` on the same channel, or another
-  handle without the option, still retains. Share one handle, or give every producer the same options.
+  handle without the option, still retains. Share one handle, or turn retention off for every producer
+  with [`bus.retain`](#retainchannel-enabled).
 - **The handle's `emit` takes only a value.** A second argument is ignored, so when you replace a
   handle of your own whose `emit` took options, move its `retain` to `channel`.
 - **`{ bus }`** uses that bus, such as one from `createBus()` or [`busFrom`](#busfromgetbus), instead
@@ -324,7 +327,8 @@ follows six rules:
   connections, so one bus can join tabs and a WebView. A cycle sends values around forever.
 
 A received envelope's `retain` follows the [option rules](#the-bus): a missing `retain` takes
-the bus's default, which retains unless [`bus.retain(false)`](#retainenabled) was called.
+the channel's setting on the receiving bus, which retains unless
+[`bus.retain`](#retainchannel-enabled) turned it off.
 
 ## Setup functions
 

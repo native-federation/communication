@@ -59,7 +59,10 @@ export function busFrom(getBus: () => NativeFederationBus | undefined): Bus {
     },
     get retain() {
       const resolved = current();
-      return resolved.retain && ((enabled: boolean) => resolved.retain!(enabled));
+      return (
+        resolved.retain &&
+        ((channel: string, enabled: boolean) => resolved.retain!(channel, enabled))
+      );
     },
   } satisfies Bus);
   return facade;

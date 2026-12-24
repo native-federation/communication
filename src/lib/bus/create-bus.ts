@@ -22,8 +22,8 @@ export const VERSION = __NF_COMMUNICATION_VERSION__;
 type Sub = { fn: Listener<unknown>; signal?: AbortSignal };
 type Task = () => void;
 type State = {
-  retainByDefault: boolean;
   retained: Map<string, unknown>;
+  unretained: Set<string>;
   subs: Map<string, Set<Sub>>;
   taps: Map<string, TapListener>;
   hold: (step: Task) => void;
@@ -56,10 +56,10 @@ function createQueue() {
 
 // Taps observe after the listeners, in the same task, so they see emits in delivery order.
 function emitter(state: State, source?: TapListener) {
-  const { retained, subs, taps, enqueue } = state;
+  const { retained, unretained, subs, taps, enqueue } = state;
   return (channel: string, value: unknown, options?: EmitOptions): void => {
     assertChannel(channel);
-    const retain = enabled(options?.retain, state.retainByDefault);
+    const retain = enabled(options?.retain, !unretained.has(channel));
     if (retain) retained.set(channel, value);
     else retained.delete(channel);
     // The snapshots are who listened at emit time; the live checks drop whoever left since.
@@ -138,9 +138,10 @@ function opener(state: State) {
 
 export function createBus(): Bus {
   const retained = new Map<string, unknown>();
+  const unretained = new Set<string>();
   const state: State = {
-    retainByDefault: true,
     retained,
+    unretained,
     subs: new Map(),
     taps: new Map(),
     ...createQueue(),
@@ -157,8 +158,10 @@ export function createBus(): Bus {
       return retained.get(channel);
     },
     tap: opener(state),
-    retain: (value: boolean): void => {
-      state.retainByDefault = enabled(value);
+    retain: (channel: string, value: boolean): void => {
+      assertChannel(channel);
+      if (enabled(value)) unretained.delete(channel);
+      else unretained.add(channel);
     },
   } satisfies NativeFederationBus;
   return Object.freeze(instance) as Bus;

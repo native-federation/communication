@@ -31,14 +31,14 @@ export type Bus = {
   // Optional for good: members added after protocol 1 are optional, and the inert bus has none.
   tap?(name: string, listener: TapListener): Tap | undefined;
   /**
-   * Sets whether emits that don't say so themselves are retained, for everyone on this bus.
-   * Initially `true`. Missing on a bus installed by 4.0.0.
+   * Sets whether emits on `channel` that don't say so themselves are retained, for everyone on this
+   * bus. Initially `true`. Missing on a bus installed by 4.0.0.
    */
-  retain?(enabled: boolean): void;
+  retain?(channel: ChannelName, enabled: boolean): void;
 };
 
 export type ChannelOptions = {
-  /** Keep the last emitted value for later listeners and `peek`. Default: the bus's, see `bus.retain`. */
+  /** Keep the last emitted value for later listeners and `peek`. Default: the channel's, see `bus.retain`. */
   retain?: boolean | undefined;
   /** The bus to use. Default: the installed bus. An explicit `undefined` throws. */
   bus?: Bus;
@@ -60,7 +60,7 @@ declare global {
     on(channel: string, listener: (value: unknown) => void, options?: OnOptions): () => void;
     peek(channel: string): unknown;
     tap?(name: string, listener: TapListener): Tap | undefined;
-    retain?(enabled: boolean): void;
+    retain?(channel: string, enabled: boolean): void;
   }
   var __NF_BUS__: NativeFederationBus | undefined;
 }

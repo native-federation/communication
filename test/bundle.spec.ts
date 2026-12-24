@@ -242,15 +242,17 @@ describe('the published bundles', () => {
     expect(late).toEqual([]);
   });
 
-  it('stops retention for every copy when one calls bus.retain(false)', async () => {
+  it('stops retaining a channel for every copy when one calls bus.retain', async () => {
     runScript();
     const a = await loadCopy();
     const b = await loadCopy();
 
-    a.bus.retain?.(false);
+    a.bus.retain?.('a', false);
     b.bus.emit('a', 1);
+    b.bus.emit('b', 1);
 
     expect(b.bus.peek('a')).toBeUndefined();
+    expect(b.bus.peek('b')).toBe(1);
   });
 
   it('uses a newer bus already at the key', async () => {

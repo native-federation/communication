@@ -70,13 +70,13 @@ describe('channel', () => {
 
   it('follows bus.retain unless the handle sets its own', () => {
     const bus = createBus();
-    bus.retain!(false);
+    bus.retain!('a', false);
 
-    channel('a', { bus }).emit(1);
-    channel('b', { bus, retain: true }).emit(1);
+    channel('a', { bus, retain: true }).emit(1);
+    expect(bus.peek('a')).toBe(1);
+    channel('a', { bus }).emit(2);
 
     expect(bus.peek('a')).toBeUndefined();
-    expect(bus.peek('b')).toBe(1);
   });
 
   it('uses options.bus instead of the installed bus', () => {

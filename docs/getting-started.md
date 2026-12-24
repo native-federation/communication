@@ -119,8 +119,9 @@ toast.emit({ text: 'Saved' });
 bus.on('ui:toast', ({ text }) => toaster.show(text), { replay: false });
 ```
 
-To turn retention off for the whole page instead, call [`bus.retain?.(false)`](./api.md#retainenabled)
-in the host, or [per request](./recipes.md#server-side-rendering) on a server.
+To turn retention off for everyone who emits on the channel, call
+[`bus.retain?.('ui:toast', false)`](./api.md#retainchannel-enabled) in the host, or
+[per request](./recipes.md#server-side-rendering) on a server.
 
 Use each channel for one kind of value: state or commands, not both.
 

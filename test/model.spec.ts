@@ -21,7 +21,7 @@ const channel = fc.constantFrom(...CHANNELS);
 
 type Command =
   | { kind: 'emit'; channel: ChannelId; value: number; retain: boolean | undefined }
-  | { kind: 'retain'; enabled: boolean }
+  | { kind: 'retain'; channel: ChannelId; enabled: boolean }
   | { kind: 'on'; channel: ChannelId; throws: boolean; signal: boolean; replay: boolean }
   | { kind: 'off'; pick: number }
   | { kind: 'abort'; pick: number }
@@ -36,7 +36,7 @@ const command: fc.Arbitrary<Command> = fc.oneof(
     value: fc.integer({ min: 0, max: 99 }),
     retain: fc.option(fc.boolean(), { nil: undefined }),
   }),
-  fc.record({ kind: fc.constant('retain' as const), enabled: fc.boolean() }),
+  fc.record({ kind: fc.constant('retain' as const), channel: few, enabled: fc.boolean() }),
   fc.record({
     kind: fc.constant('on' as const),
     channel: few,
@@ -59,7 +59,7 @@ type Subscription = {
 };
 
 type Model = {
-  retainByDefault: boolean;
+  unretained: Set<ChannelId>;
   retained: Map<ChannelId, unknown>;
   subs: Subscription[];
   throwing: Set<Subscription>;
@@ -69,7 +69,8 @@ function runCommand(bus: Bus, model: Model, cmd: Command): void {
   switch (cmd.kind) {
     case 'emit': {
       bus.emit(cmd.channel, cmd.value, { retain: cmd.retain });
-      if (cmd.retain ?? model.retainByDefault) model.retained.set(cmd.channel, cmd.value);
+      if (cmd.retain ?? !model.unretained.has(cmd.channel))
+        model.retained.set(cmd.channel, cmd.value);
       else model.retained.delete(cmd.channel);
       model.subs
         .filter(sub => sub.active && sub.channel === cmd.channel)
@@ -77,8 +78,9 @@ function runCommand(bus: Bus, model: Model, cmd: Command): void {
       return;
     }
     case 'retain':
-      bus.retain!(cmd.enabled);
-      model.retainByDefault = cmd.enabled;
+      bus.retain!(cmd.channel, cmd.enabled);
+      if (cmd.enabled) model.unretained.delete(cmd.channel);
+      else model.unretained.add(cmd.channel);
       return;
     case 'on': {
       const controller = cmd.signal ? new AbortController() : undefined;
@@ -126,7 +128,7 @@ describe('bus properties', () => {
         const reported = stubReportError();
         const bus = createBus();
         const model: Model = {
-          retainByDefault: true,
+          unretained: new Set(),
           retained: new Map(),
           subs: [],
           throwing: new Set(),

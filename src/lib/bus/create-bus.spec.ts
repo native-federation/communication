@@ -169,35 +169,45 @@ describe('createBus', () => {
   });
 
   describe('retain()', () => {
-    it('stops retaining for every later emit, and starts again', () => {
+    it('stops retaining later emits on that channel, and starts again', () => {
       const bus = createBus();
 
-      bus.retain!(false);
+      bus.retain!('a', false);
       bus.emit('a', 1);
       expect(bus.peek('a')).toBeUndefined();
 
-      bus.retain!(true);
+      bus.retain!('a', true);
       bus.emit('a', 2);
       expect(bus.peek('a')).toBe(2);
     });
 
-    it('keeps what was retained until the next emit on that channel', () => {
+    it('leaves every other channel alone', () => {
+      const bus = createBus();
+
+      bus.retain!('a', false);
+      bus.emit('b', 1);
+      bus.emit('a:sub', 1);
+
+      expect(bus.peek('b')).toBe(1);
+      expect(bus.peek('a:sub')).toBe(1);
+    });
+
+    it('keeps what was retained until the next emit', () => {
       const bus = createBus();
       bus.emit('a', 1);
-      bus.emit('b', 1);
 
-      bus.retain!(false);
+      bus.retain!('a', false);
+      expect(bus.peek('a')).toBe(1);
       bus.emit('a', 2);
 
       expect(bus.peek('a')).toBeUndefined();
-      expect(bus.peek('b')).toBe(1);
     });
 
-    it('is on again after retain(undefined), like any other undefined option', () => {
+    it('is on again after undefined, like any other undefined option', () => {
       const bus = createBus();
-      bus.retain!(false);
+      bus.retain!('a', false);
 
-      bus.retain!(undefined as never);
+      bus.retain!('a', undefined as never);
       bus.emit('a', 1);
 
       expect(bus.peek('a')).toBe(1);
@@ -205,13 +215,13 @@ describe('createBus', () => {
 
     it('gives way to an explicit retain', () => {
       const bus = createBus();
+      bus.retain!('a', false);
 
-      bus.retain!(false);
       bus.emit('a', 1, { retain: true });
-      bus.emit('b', 1, { retain: undefined });
-
       expect(bus.peek('a')).toBe(1);
-      expect(bus.peek('b')).toBeUndefined();
+      bus.emit('a', 2, { retain: undefined });
+
+      expect(bus.peek('a')).toBeUndefined();
     });
 
     it('covers tap.emit and reports the effective retain to taps', () => {
@@ -220,21 +230,37 @@ describe('createBus', () => {
       bus.tap!('logger', seen);
       const bridge = bus.tap!('bridge', () => {})!;
 
-      bus.retain!(false);
+      bus.retain!('a', false);
       bus.emit('a', 1);
       bridge.emit('a', 2);
       bridge.emit('a', 3, { retain: true });
+      bus.emit('b', 4);
 
-      expect(seen.mock.calls.map(([envelope]) => envelope.retain)).toEqual([false, false, true]);
+      expect(seen.mock.calls.map(([envelope]) => envelope.retain)).toEqual([
+        false,
+        false,
+        true,
+        true,
+      ]);
     });
 
     it('is per bus', () => {
       const other = createBus();
-      createBus().retain!(false);
+      createBus().retain!('a', false);
 
       other.emit('a', 1);
 
       expect(other.peek('a')).toBe(1);
+    });
+
+    // The first argument is the channel, so a lone boolean is refused instead of ignored.
+    it('throws a TypeError for a channel that is not a string', () => {
+      const bus = createBus();
+
+      expect(() => bus.retain!(false as never, false)).toThrow(TypeError);
+      expect(() => bus.retain!(false as never, false)).toThrow(
+        /A channel must be a string, got boolean/
+      );
     });
   });
 

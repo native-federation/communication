@@ -121,9 +121,11 @@ describe('busFrom', () => {
     expect(bus.retain).toBeUndefined();
 
     current = source;
-    bus.retain?.(false);
+    bus.retain?.('a', false);
     source.emit('a', 1);
+    source.emit('b', 1);
     expect(source.peek('a')).toBeUndefined();
+    expect(source.peek('b')).toBe(1);
   });
 
   it('calls tap as a method of the bus, so a class-based bus can be tapped and connected', () => {
