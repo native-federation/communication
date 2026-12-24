@@ -47,7 +47,7 @@ the bus:
 
 ```html
 <script
-  src="https://unpkg.com/@softarc/native-federation-communication@4.0.0/install.js"
+  src="https://unpkg.com/@softarc/native-federation-communication@4.1.0/install.js"
   integrity="sha384-HASH"
   crossorigin="anonymous"
 ></script>
