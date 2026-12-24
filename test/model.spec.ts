@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import type { Bus } from '../src/lib/domain/bus/bus.contract.js';
 import { createBus } from '../src/lib/bus/create-bus.js';
 import { installGlobalBus } from '../src/lib/global/slot.js';
@@ -120,8 +120,8 @@ function runCommand(bus: Bus, model: Model, cmd: Command): void {
 }
 
 describe('bus properties', () => {
-  it('matches the reference model for any sequence of emit, retain, on, off, abort and peek', () => {
-    fc.assert(
+  it('matches the reference model for any sequence of emit, retain, on, off, abort and peek', async () => {
+    await fc.assert(
       fc.property(fc.array(command, { maxLength: 60, size: 'max' }), commands => {
         const reported = stubReportError();
         const bus = createBus();
@@ -184,9 +184,9 @@ describe('bus properties', () => {
     return log;
   }
 
-  it('delivers re-entrant emits, live and from replay, in FIFO order, once per listener', () => {
+  it('delivers re-entrant emits, live and from replay, in FIFO order, once per listener', async () => {
     const rule = fc.record({ on: channel, to: fc.option(channel, { nil: null }) });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(rule, { minLength: 1, maxLength: 5 }),
         fc.array(channel, { maxLength: 3 }),
@@ -213,8 +213,8 @@ describe('bus properties', () => {
     );
   });
 
-  it('delivers every value to every listener however many siblings throw', () => {
-    fc.assert(
+  it('delivers every value to every listener however many siblings throw', async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.boolean(), { minLength: 1, maxLength: 8 }),
         fc.integer({ min: 1, max: 5 }),
@@ -263,7 +263,7 @@ describe('bus properties', () => {
       fc.record({ kind: fc.constant('on' as const), copy: fc.nat({ max: 2 }), channel })
     );
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(op, { maxLength: 40 }), ops => {
         delete globalThis.__NF_BUS__;
         installGlobalBus(createBus());
