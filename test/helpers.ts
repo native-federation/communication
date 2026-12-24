@@ -10,7 +10,7 @@ export function collect(bus: Bus, channel: string, options?: OnOptions): Collect
   return { values, off };
 }
 
-// Neither Node 24 nor jsdom implements reportError, so both branches are stubbed. Returns the mock
+// Node 24 does not implement reportError, so both branches are stubbed. Returns the mock
 // that receives listener errors: the reportError stub, or a console.error spy when it is absent.
 export function stubReportError(present = true): Mock {
   if (present) {
