@@ -38,7 +38,6 @@ export type ChannelValue<K> = K extends keyof Channels ? Channels[K] : unknown;
 export type Listener<T> = (value: T) => void;
 export type Unsubscribe = () => void;
 export type EmitOptions = {
-    /** @deprecated Set it once per channel instead: `channel(name, { retain: false })`. */
     retain?: boolean;
 };
 export type OnOptions = {
@@ -52,9 +51,7 @@ export type Envelope = {
 };
 export type TapListener = (envelope: Envelope) => void;
 export type Tap = {
-    emit(channel: string, value: unknown, options?: {
-        retain?: boolean;
-    }): void;
+    emit(channel: string, value: unknown, options?: EmitOptions): void;
     replay(): void;
     close(): void;
 };
@@ -73,8 +70,8 @@ export type Bus = {
 };
 export type ChannelOptions = {
     /** Keep the last emitted value for later listeners and `peek`. Default: the bus's, see `bus.retain`. */
-    retain?: boolean;
-    /** The bus to use. Default: the installed bus. */
+    retain?: boolean | undefined;
+    /** The bus to use. Default: the installed bus. An explicit `undefined` throws. */
     bus?: Bus;
 };
 export type Channel<K extends ChannelName> = {
@@ -129,7 +126,14 @@ import type { Channel, ChannelName, ChannelOptions } from '../domain/bus/bus.con
 export declare function channel<K extends ChannelName>(name: K, options?: ChannelOptions): Channel<K>;
 
 // lib/global/global-bus.d.ts
-export declare const bus: import("../../index.js").Bus;
+import type { Bus, ChannelName, ChannelValue, EmitOptions } from '../domain/bus/bus.contract.js';
+type InstalledBus = Omit<Bus, 'emit'> & {
+    /** @deprecated Set `retain` once per channel instead: `channel(name, { retain: false })`. */
+    emit<K extends ChannelName>(channel: K, value: ChannelValue<K>, options: EmitOptions | undefined): void;
+    emit<K extends ChannelName>(channel: K, value: ChannelValue<K>, options?: EmitOptions): void;
+};
+export declare const bus: InstalledBus;
+export {};
 
 // lib/global/slot.d.ts
 import type { Bus } from '../domain/bus/bus.contract.js';

@@ -120,7 +120,7 @@ bus.on('ui:toast', ({ text }) => toaster.show(text), { replay: false });
 ```
 
 To turn retention off for the whole page instead, call [`bus.retain?.(false)`](./api.md#retainenabled)
-in the host.
+in the host, or [per request](./recipes.md#server-side-rendering) on a server.
 
 Use each channel for one kind of value: state or commands, not both.
 

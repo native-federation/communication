@@ -8,7 +8,15 @@ import { bus as globalBus } from './global-bus.js';
  */
 export function channel<K extends ChannelName>(name: K, options?: ChannelOptions): Channel<K> {
   assertChannel(name);
-  const { retain, bus = globalBus } = options ?? {};
+  // As in connectTransport: an explicit undefined, e.g. an iframe's empty slot, is not the page bus.
+  const bus = options && 'bus' in options ? options.bus : globalBus;
+  const retain = options?.retain;
+  if (!bus) {
+    throw new TypeError(
+      `[native-federation-communication] channel's options.bus is ${bus}. For a bus that is ` +
+        'installed later, pass busFrom(getBus).'
+    );
+  }
   return Object.freeze<Channel<K>>({
     emit: value => bus.emit(name, value, { retain }),
     on: (listener, onOptions) => bus.on(name, listener, onOptions),

@@ -1,5 +1,6 @@
 import type {
   Bus,
+  EmitOptions,
   Listener,
   OnOptions,
   Tap,
@@ -56,7 +57,7 @@ function createQueue() {
 // Taps observe after the listeners, in the same task, so they see emits in delivery order.
 function emitter(state: State, source?: TapListener) {
   const { retained, subs, taps, enqueue } = state;
-  return (channel: string, value: unknown, options?: { retain?: boolean }): void => {
+  return (channel: string, value: unknown, options?: EmitOptions): void => {
     assertChannel(channel);
     const retain = enabled(options?.retain, state.retainByDefault);
     if (retain) retained.set(channel, value);
@@ -117,7 +118,7 @@ function opener(state: State) {
     const live = (): boolean => taps.get(name) === own;
     const emit = emitter(state, own);
     return {
-      emit: (channel: string, value: unknown, options?: { retain?: boolean }) => {
+      emit: (channel: string, value: unknown, options?: EmitOptions) => {
         if (live()) emit(channel, value, options);
       },
       replay: () => {

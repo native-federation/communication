@@ -114,4 +114,53 @@ describe('channel', () => {
     expect(() => channel(1 as never)).toThrow(TypeError);
     expect(() => channel(1 as never)).toThrow(/A channel must be a string, got number/);
   });
+
+  // e.g. an iframe that has no bus yet: its values must not go to this page instead.
+  it('refuses an explicit undefined bus instead of using the installed one', () => {
+    installGlobalBus(createBus());
+
+    expect(() => channel('a', { bus: undefined as never })).toThrow(TypeError);
+    expect(() => channel('a', { bus: undefined as never })).toThrow(/options\.bus is undefined/);
+    expect(() => channel('a', { bus: null as never })).toThrow(/options\.bus is null/);
+  });
+
+  // e.g. a class instance with getters; connectTransport reads its options the same way.
+  it('reads inherited options', () => {
+    const installed = installGlobalBus(createBus());
+    const own = createBus();
+    own.emit('a', 'old');
+
+    channel('a', Object.create({ bus: own, retain: false })).emit(1);
+
+    expect(installed.peek('a')).toBeUndefined();
+    expect(own.peek('a')).toBeUndefined();
+  });
+
+  it('ignores a second argument to emit', () => {
+    const handle = channel('a', { bus: createBus() });
+
+    // @ts-expect-error emit takes only a value
+    handle.emit(1, { retain: false });
+
+    expect(handle.peek()).toBe(1);
+  });
+
+  it('drops calls with a warning while no bus is installed', async () => {
+    vi.resetModules();
+    const { channel: fresh } = await import('./channel.js');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const listener = vi.fn();
+    const handle = fresh('a', { retain: true });
+
+    const off = handle.on(listener);
+    handle.emit(1);
+    off();
+
+    expect(listener).not.toHaveBeenCalled();
+    expect(handle.peek()).toBeUndefined();
+    expect(warn.mock.calls).toEqual([
+      [expect.stringMatching(/No bus is available here, so on\('a'\)/)],
+    ]);
+    warn.mockRestore();
+  });
 });

@@ -66,8 +66,9 @@ A value can be anything, functions included. `Bus` is the typed view (see [Typin
 **Options.** A missing or `undefined` option means its default: `true`, unless
 [`bus.retain`](#retainenabled) changed it for `retain`. Any other value is read as a
 boolean, so `{ retain: 0 }` means `{ retain: false }` and `{ retain: 'false' }` retains. Unknown
-options are ignored. The one exception is `connectTransport`'s `{ bus: undefined }`, which is
-[refused](#a-refused-connection) instead of meaning the installed bus.
+options are ignored. The one exception is an explicit `{ bus: undefined }`, such as an iframe without
+a bus, which never means the installed bus: `connectTransport` [refuses](#a-refused-connection) it and
+[`channel`](#channelname-options) throws.
 
 **Errors.** Every method throws a `TypeError` when `channel` is not a string, and `on` throws one when
 `listener` is not a function. The message names what was expected and what it got:
@@ -96,7 +97,10 @@ bus.peek('cart:changed'); // { count: 3 }
 **The `retain` option is deprecated.** Set it once per channel with
 [`channel`](#channelname-options), or for the whole bus with [`retain`](#retainenabled). It
 keeps working in every 4.x release: with `{ retain: false }` the value is a command, as described
-there. `tap.emit`'s `retain` is not deprecated, since a bridge passes on the `retain` of each envelope.
+there. Editors and lint rules mark it on the package's `bus` only, not on a bus from `createBus()` or
+`busFrom`. typescript-eslint's `no-deprecated` also reports `bus.emit` where it isn't called, such as
+`const { emit } = bus`; that use is not deprecated. `tap.emit`'s `retain` is not deprecated, since a bridge passes on the `retain` of each
+envelope.
 
 ## `on(channel, listener, options?)`
 
@@ -144,12 +148,17 @@ bus.retain?.(true); // later emits are retained again
 
 - **Call it in the host, right after installing the bus.** The last call wins, and emits before it are
   not affected. After `retain(false)`, remotes that rely on replay or `peek` for state get nothing.
+- **It belongs to one bus, not to the page or the package.** So on a server with
+  a bus per request, set it [on each request's bus](./recipes.md#server-side-rendering). A call at boot
+  reaches the inert bus and does nothing.
 - **Call it as `bus.retain?.(…)`.** A bus installed by a 4.0.0 copy and an
   [inert bus](#without-an-installed-bus) don't have it, so there the call does nothing and emits are
   handled as before.
 - **An explicit setting wins**: `channel(name, { retain: true })` still retains, and so does an
   envelope that arrives over a transport with `retain: true`.
 - **Values retained earlier stay** until the next emit on their channel, which clears them.
+- **It crosses a bridge.** After `retain(false)`, a plain emit is sent with `retain: false`, so on a
+  connected channel it also clears the value retained on the other side, such as another tab.
 
 ## `channel(name, options?)`
 
@@ -158,7 +167,7 @@ package, not a method of the bus, and needs version 4.1.0 or later of the packag
 can be any 4.x.
 
 ```ts
-type ChannelOptions = { retain?: boolean; bus?: Bus };
+type ChannelOptions = { retain?: boolean | undefined; bus?: Bus };
 type Channel<K> = {
   emit(value: ChannelValue<K>): void;
   on(listener: (value: ChannelValue<K>) => void, options?: OnOptions): () => void;
@@ -177,12 +186,15 @@ toast.peek(); // undefined
 
 - **`{ retain: false }`** makes every emit through the handle a command: only the listeners subscribed
   at this moment get it, and the channel's retained value is cleared, so a later `on` replays nothing
-  and `peek` returns `undefined`. `{ retain: true }` always
-  retains. Without the option the handle follows [`bus.retain`](#retainenabled), which starts at `true`.
+  and `peek` returns `undefined`. `{ retain: true }` always retains. Without the option the handle
+  follows [`bus.retain`](#retainenabled), which starts at `true`.
 - **The setting belongs to the handle, not the channel.** A `bus.emit` on the same channel, or another
   handle without the option, still retains. Share one handle, or give every producer the same options.
+- **The handle's `emit` takes only a value.** A second argument is ignored, so when you replace a
+  handle of your own whose `emit` took options, move its `retain` to `channel`.
 - **`{ bus }`** uses that bus, such as one from `createBus()` or [`busFrom`](#busfromgetbus), instead
-  of the installed bus.
+  of the installed bus. An explicit `undefined` or `null` throws a `TypeError`; for a bus that is
+  installed later, such as an iframe's, pass a [`busFrom`](#busfromgetbus) bus.
 - `on` and `peek` are the bus's own, for this channel. A `name` that is not a string throws a
   `TypeError` when the handle is created.
 
@@ -358,6 +370,8 @@ frameBus.emit('cart:changed', { count: 3 }); // dropped, with the warning, until
 
 const scopedBus = busFrom(() => container.resolve('bus')); // whatever the container holds now
 ```
+
+In TypeScript, cast the iframe's window first: `(iframe.contentWindow as typeof globalThis | null)`.
 
 Pass such a bus to `connectTransport` as `{ bus }`. While the iframe has no bus, the connection is
 refused with `options.bus has no tap`; connect once it has one:

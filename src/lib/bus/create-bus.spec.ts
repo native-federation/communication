@@ -193,6 +193,16 @@ describe('createBus', () => {
       expect(bus.peek('b')).toBe(1);
     });
 
+    it('is on again after retain(undefined), like any other undefined option', () => {
+      const bus = createBus();
+      bus.retain!(false);
+
+      bus.retain!(undefined as never);
+      bus.emit('a', 1);
+
+      expect(bus.peek('a')).toBe(1);
+    });
+
     it('gives way to an explicit retain', () => {
       const bus = createBus();
 

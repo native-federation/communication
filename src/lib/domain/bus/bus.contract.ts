@@ -6,17 +6,13 @@ export type ChannelValue<K> = K extends keyof Channels ? Channels[K] : unknown;
 export type Listener<T> = (value: T) => void;
 export type Unsubscribe = () => void;
 // retain: false = deliver to current listeners only and clear the channel's retained value.
-export type EmitOptions = {
-  /** @deprecated Set it once per channel instead: `channel(name, { retain: false })`. */
-  retain?: boolean;
-};
+export type EmitOptions = { retain?: boolean };
 // replay: false = skip the retained value and receive live values only.
 export type OnOptions = { signal?: AbortSignal; replay?: boolean };
 export type Envelope = { channel: string; value: unknown; retain: boolean };
 export type TapListener = (envelope: Envelope) => void;
 export type Tap = {
-  // Not EmitOptions: a bridge passes on each envelope's own retain, so it is not deprecated here.
-  emit(channel: string, value: unknown, options?: { retain?: boolean }): void;
+  emit(channel: string, value: unknown, options?: EmitOptions): void;
   replay(): void;
   close(): void;
 };
@@ -43,8 +39,8 @@ export type Bus = {
 
 export type ChannelOptions = {
   /** Keep the last emitted value for later listeners and `peek`. Default: the bus's, see `bus.retain`. */
-  retain?: boolean;
-  /** The bus to use. Default: the installed bus. */
+  retain?: boolean | undefined;
+  /** The bus to use. Default: the installed bus. An explicit `undefined` throws. */
   bus?: Bus;
 };
 export type Channel<K extends ChannelName> = {

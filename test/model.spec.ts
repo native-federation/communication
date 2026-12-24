@@ -20,7 +20,8 @@ type ChannelId = (typeof CHANNELS)[number];
 const channel = fc.constantFrom(...CHANNELS);
 
 type Command =
-  | { kind: 'emit'; channel: ChannelId; value: number; retain: boolean }
+  | { kind: 'emit'; channel: ChannelId; value: number; retain: boolean | undefined }
+  | { kind: 'retain'; enabled: boolean }
   | { kind: 'on'; channel: ChannelId; throws: boolean; signal: boolean; replay: boolean }
   | { kind: 'off'; pick: number }
   | { kind: 'abort'; pick: number }
@@ -33,8 +34,9 @@ const command: fc.Arbitrary<Command> = fc.oneof(
     kind: fc.constant('emit' as const),
     channel: few,
     value: fc.integer({ min: 0, max: 99 }),
-    retain: fc.boolean(),
+    retain: fc.option(fc.boolean(), { nil: undefined }),
   }),
+  fc.record({ kind: fc.constant('retain' as const), enabled: fc.boolean() }),
   fc.record({
     kind: fc.constant('on' as const),
     channel: few,
@@ -57,6 +59,7 @@ type Subscription = {
 };
 
 type Model = {
+  retainByDefault: boolean;
   retained: Map<ChannelId, unknown>;
   subs: Subscription[];
   throwing: Set<Subscription>;
@@ -66,13 +69,17 @@ function runCommand(bus: Bus, model: Model, cmd: Command): void {
   switch (cmd.kind) {
     case 'emit': {
       bus.emit(cmd.channel, cmd.value, { retain: cmd.retain });
-      if (cmd.retain) model.retained.set(cmd.channel, cmd.value);
+      if (cmd.retain ?? model.retainByDefault) model.retained.set(cmd.channel, cmd.value);
       else model.retained.delete(cmd.channel);
       model.subs
         .filter(sub => sub.active && sub.channel === cmd.channel)
         .forEach(sub => sub.expected.push(cmd.value));
       return;
     }
+    case 'retain':
+      bus.retain!(cmd.enabled);
+      model.retainByDefault = cmd.enabled;
+      return;
     case 'on': {
       const controller = cmd.signal ? new AbortController() : undefined;
       const sub: Subscription = {
@@ -113,12 +120,17 @@ function runCommand(bus: Bus, model: Model, cmd: Command): void {
 }
 
 describe('bus properties', () => {
-  it('matches the reference model for any sequence of emit, on, off, abort and peek', () => {
+  it('matches the reference model for any sequence of emit, retain, on, off, abort and peek', () => {
     fc.assert(
-      fc.property(fc.array(command, { maxLength: 60 }), commands => {
+      fc.property(fc.array(command, { maxLength: 60, size: 'max' }), commands => {
         const reported = stubReportError();
         const bus = createBus();
-        const model: Model = { retained: new Map(), subs: [], throwing: new Set() };
+        const model: Model = {
+          retainByDefault: true,
+          retained: new Map(),
+          subs: [],
+          throwing: new Set(),
+        };
 
         commands.forEach(cmd => runCommand(bus, model, cmd));
 
