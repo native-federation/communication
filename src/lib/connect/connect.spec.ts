@@ -592,6 +592,37 @@ describe('connect', () => {
       expect(replayed(b.bus, 'toast')).toEqual([]);
     });
 
+    it('carries bus.retain(channel, false), which clears the other side too', () => {
+      const [a, b] = pair(['cart']);
+      a.bus.emit('cart', 1);
+      expect(b.bus.peek('cart')).toBe(1);
+
+      a.bus.retain!('cart', false);
+      a.bus.emit('cart', 2);
+
+      expect(b.bus.peek('cart')).toBeUndefined();
+    });
+
+    it('still retains what arrives with retain: true after bus.retain(channel, false)', () => {
+      const [a, b] = pair(['cart']);
+      a.bus.retain!('cart', false);
+
+      b.bus.emit('cart', 1);
+
+      expect(a.bus.peek('cart')).toBe(1);
+    });
+
+    it('retains an envelope without retain by the setting on the receiving bus', () => {
+      const [a] = pair(['cart']);
+
+      a.transport.inject({ channel: 'cart', value: 1 });
+      expect(a.bus.peek('cart')).toBe(1);
+      a.bus.retain!('cart', false);
+      a.transport.inject({ channel: 'cart', value: 2 });
+
+      expect(a.bus.peek('cart')).toBeUndefined();
+    });
+
     it('carries only the listed channels, in either direction', () => {
       const [ta, tb] = [endpoint(), endpoint()];
       wire(ta, tb);

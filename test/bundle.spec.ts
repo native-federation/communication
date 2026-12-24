@@ -242,6 +242,19 @@ describe('the published bundles', () => {
     expect(late).toEqual([]);
   });
 
+  it('stops retaining a channel for every copy when one calls bus.retain', async () => {
+    runScript();
+    const a = await loadCopy();
+    const b = await loadCopy();
+
+    a.bus.retain?.('a', false);
+    b.bus.emit('a', 1);
+    b.bus.emit('b', 1);
+
+    expect(b.bus.peek('a')).toBeUndefined();
+    expect(b.bus.peek('b')).toBe(1);
+  });
+
   it('uses a newer bus already at the key', async () => {
     const emit = vi.fn();
     const newer = { protocol: 2, version: '9.0.0', emit, on: vi.fn(), peek: vi.fn(), extra: 1 };

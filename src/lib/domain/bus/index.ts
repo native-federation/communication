@@ -1,6 +1,8 @@
 export type {
   Bus,
+  Channel,
   ChannelName,
+  ChannelOptions,
   Channels,
   ChannelValue,
   EmitOptions,

@@ -57,6 +57,13 @@ export function busFrom(getBus: () => NativeFederationBus | undefined): Bus {
         resolved.tap && ((name: string, listener: TapListener) => resolved.tap!(name, listener))
       );
     },
+    get retain() {
+      const resolved = current();
+      return (
+        resolved.retain &&
+        ((channel: string, enabled: boolean) => resolved.retain!(channel, enabled))
+      );
+    },
   } satisfies Bus);
   return facade;
 }

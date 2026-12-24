@@ -31,7 +31,7 @@ a stream with the same name become one channel.
 | `register(name, () => fn)`, to publish `fn`                     | `emit(name, fn)`, without the wrapper                                                              |
 | `onReady(name, callback)`                                       | `on(name, callback)`, or [`firstValue`](./recipes.md#firstvalue) for a promise                     |
 | `on(name, ({ data }) => …)`                                     | `on(name, value => …)`: listeners get the value itself                                             |
-| `on(name, callback, { replay: 0 })`                             | `on(name, callback, { replay: false })` (`0` still works); producers emit with `{ retain: false }` |
+| `on(name, callback, { replay: 0 })`                             | `on(name, callback, { replay: false })` (`0` still works); producers emit through `channel(name, { retain: false })` |
 | `on(name, callback, { replay: n })` with `n > 1`                | not supported: keep a list in the value                                                            |
 | `update(name, fn)`                                              | `emit(name, fn(bus.peek(name)))`                                                                   |
 | `clear(name)` / `clear()`                                       | not supported; tests get a fresh bus, see [Testing](./recipes.md#testing)                          |

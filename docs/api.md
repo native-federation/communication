@@ -6,12 +6,12 @@ The complete reference. For a first read, start with [Getting started](./getting
 
 ## Terms
 
-- **Bus**: an object with `emit`, `on`, `peek` and `tap`. The **installed bus** is the one at
+- **Bus**: an object with `emit`, `on`, `peek`, `tap` and `retain`. The **installed bus** is the one at
   `globalThis.__NF_BUS__`, which every copy of the package on the page uses.
 - **Channel**: a string name, such as `'cart:changed'`. It exists from its first use.
 - **Retained value**: the last value a channel keeps, so that `on` can replay it and `peek` can return
   it. At most one per channel.
-- **Command**: a value emitted with `{ retain: false }`, for the current listeners only.
+- **Command**: a value emitted with `retain: false`, for the current listeners only.
 - **Listener**: a function subscribed to one channel with `on`.
 - **Tap**: a named listener for every channel of a bus, opened with `bus.tap`. Bridges are built on it.
 - **Envelope**: what a tap receives and a transport carries: `{ channel, value, retain }`.
@@ -25,14 +25,14 @@ Every subpath is under `@softarc/native-federation-communication`:
 
 | Import                         | Exports                                    | Who imports it                                           |
 | ------------------------------ | ------------------------------------------ | -------------------------------------------------------- |
-| the package                    | `bus`, `connectTransport`, every type      | The host and every remote                                |
+| the package                    | `bus`, `channel`, `connectTransport`, every type | The host and every remote                                |
 | `/install`                     | nothing: importing it installs a bus       | The host, once                                           |
 | `/setup`                       | `createBus`, `busFrom`, `installGlobalBus` | [Custom installs](#setup-functions), servers, tests      |
 | `/transport/broadcast-channel` | `broadcastChannelTransport`                | [Cross-tab](./cross-tab.md)                              |
 | `/install.js`                  | a classic script that installs a bus       | The [script tag](./getting-started.md#with-a-script-tag) |
 
 ```js
-import { bus, connectTransport } from '@softarc/native-federation-communication';
+import { bus, channel, connectTransport } from '@softarc/native-federation-communication';
 ```
 
 `bus` serves the installed bus: it reads `globalThis.__NF_BUS__` on every call, so every copy of the
@@ -48,7 +48,7 @@ package uses the same bus, whichever copy installed it. With nothing installed, 
 type Bus = {
   readonly protocol: number; // the contract between copies: 1
   readonly version: string; // the package version of the copy that created the bus
-  emit(channel: string, value: unknown, options?: { retain?: boolean }): void;
+  emit(channel: string, value: unknown, options?: { retain?: boolean }): void; // retain is deprecated
   on(
     channel: string,
     listener: (value: unknown) => void,
@@ -56,16 +56,19 @@ type Bus = {
   ): () => void;
   peek(channel: string): unknown;
   tap?(name: string, listener: TapListener): Tap | undefined; // see tap below
+  retain?(channel: string, enabled: boolean): void; // since 4.1.0
 };
 ```
 
 A value can be anything, functions included. `Bus` is the typed view (see [Typing](./typing.md));
 `NativeFederationBus` is the untyped shape declared for `__NF_BUS__`. Write code against `Bus`.
 
-**Options.** A missing or `undefined` option means its default (`true`). Any other value is read as a
+**Options.** A missing or `undefined` option means its default: `true`, unless
+[`bus.retain`](#retainchannel-enabled) changed `retain`'s for the channel. Any other value is read as a
 boolean, so `{ retain: 0 }` means `{ retain: false }` and `{ retain: 'false' }` retains. Unknown
-options are ignored. The one exception is `connectTransport`'s `{ bus: undefined }`, which is
-[refused](#a-refused-connection) instead of meaning the installed bus.
+options are ignored. The one exception is an explicit `{ bus: undefined }`, such as an iframe without
+a bus, which never means the installed bus: `connectTransport` [refuses](#a-refused-connection) it and
+[`channel`](#channelname-options) throws.
 
 **Errors.** Every method throws a `TypeError` when `channel` is not a string, and `on` throws one when
 `listener` is not a function. The message names what was expected and what it got:
@@ -81,19 +84,23 @@ listener is subscribed.
 
 ## `emit(channel, value, options?)`
 
-Delivers `value` to the channel's listeners and makes it the channel's retained value.
+Delivers `value` to the channel's listeners and makes it the channel's retained value, unless
+retention is [turned off](#retainchannel-enabled) for it.
 
 ```js
 bus.emit('cart:changed', { count: 3 });
 bus.peek('cart:changed'); // { count: 3 }
-
-bus.emit('ui:toast', { text: 'Saved' }, { retain: false });
-bus.peek('ui:toast'); // undefined
 ```
 
-With `{ retain: false }` the value is a command: only the listeners subscribed at this moment get
-it, and the channel's retained value is cleared, so a later `on` replays nothing and `peek` returns
-`undefined`. `emit` returns nothing.
+`emit` returns nothing.
+
+**The `retain` option is deprecated.** Set it once, for your own emits with
+[`channel`](#channelname-options) or for everyone's on the channel with
+[`retain`](#retainchannel-enabled). It keeps working in every 4.x release: with `{ retain: false }` the
+value is a command, as described under `channel`. Editors and lint rules mark it on the package's `bus` only, not on a bus from `createBus()` or
+`busFrom`. typescript-eslint's `no-deprecated` also reports `bus.emit` where it isn't called, such as
+`const { emit } = bus`; that use is not deprecated. `tap.emit`'s `retain` is not deprecated, since a
+bridge passes on the `retain` of each envelope.
 
 ## `on(channel, listener, options?)`
 
@@ -125,6 +132,74 @@ controller.abort(); // same as calling off
 
 Returns the channel's retained value, or `undefined` if there is none. A retained `undefined` looks
 the same as none.
+
+## `retain(channel, enabled)`
+
+Turns retention on or off for **one channel, for everyone on this bus**: every later emit on it, from
+every copy of the package. Every channel starts with retention on.
+
+```js
+bus.retain?.('ui:toast', false);
+bus.emit('ui:toast', { text: 'Saved' });
+bus.peek('ui:toast'); // undefined
+
+bus.retain?.('ui:toast', true); // later emits are retained again
+```
+
+- **Call it once, before the first emit**, for example in the host right after installing the bus. The
+  last call wins, whoever makes it, and emits before it are not affected. After
+  `retain(channel, false)`, listeners that rely on replay or `peek` for that channel get nothing.
+- **It belongs to one bus, not to the page or the package.** So on a server with a bus per request, set
+  it [on each request's bus](./recipes.md#server-side-rendering). A call at boot reaches the inert bus
+  and does nothing.
+- **Call it as `bus.retain?.(…)`.** A bus installed by a 4.0.0 copy and an
+  [inert bus](#without-an-installed-bus) don't have it, so there the call does nothing and emits are
+  handled as before. A [`channel`](#channelname-options) handle with `retain: false` works on every 4.x
+  bus.
+- **An explicit setting wins**: `channel(name, { retain: true })` still retains, and so does an
+  envelope that arrives over a transport with `retain: true`.
+- **A value retained earlier stays** until the next emit on the channel, which clears it.
+- **It crosses a bridge.** After `retain(channel, false)`, a plain emit is sent with `retain: false`,
+  so on a connected channel it also clears the value retained on the other side, such as another tab.
+
+## `channel(name, options?)`
+
+Returns a handle on one channel, with its name and `retain` setting given once. It is an export of the
+package, not a method of the bus, and needs version 4.1.0 or later of the package; the installed bus
+can be any 4.x.
+
+```ts
+type ChannelOptions = { retain?: boolean | undefined; bus?: Bus };
+type Channel<K> = {
+  emit(value: ChannelValue<K>): void;
+  on(listener: (value: ChannelValue<K>) => void, options?: OnOptions): () => void;
+  peek(): ChannelValue<K> | undefined;
+};
+```
+
+```js
+import { channel } from '@softarc/native-federation-communication';
+
+const toast = channel('ui:toast', { retain: false });
+const off = toast.on(({ text }) => console.log(text), { replay: false });
+toast.emit({ text: 'Saved' }); // logs Saved
+toast.peek(); // undefined
+```
+
+- **`{ retain: false }`** makes every emit through the handle a command: only the listeners subscribed
+  at this moment get it, and the channel's retained value is cleared, so a later `on` replays nothing
+  and `peek` returns `undefined`. `{ retain: true }` always retains. Without the option the handle
+  follows [`bus.retain`](#retainchannel-enabled), which starts at `true`.
+- **The setting belongs to the handle, not the channel.** A `bus.emit` on the same channel, or another
+  handle without the option, still retains. Share one handle, or turn retention off for every producer
+  with [`bus.retain`](#retainchannel-enabled).
+- **The handle's `emit` takes only a value.** A second argument is ignored, so when you replace a
+  handle of your own whose `emit` took options, move its `retain` to `channel`.
+- **`{ bus }`** uses that bus, such as one from `createBus()` or [`busFrom`](#busfromgetbus), instead
+  of the installed bus. An explicit `undefined` or `null` throws a `TypeError`; for a bus that is
+  installed later, such as an iframe's, pass a [`busFrom`](#busfromgetbus) bus.
+- `on` and `peek` are the bus's own, for this channel. A `name` that is not a string throws a
+  `TypeError` when the handle is created.
 
 ## `tap(name, listener)`
 
@@ -251,7 +326,9 @@ follows six rules:
 - **Connections form a tree.** A value received over one connection is sent on by the bus's other
   connections, so one bus can join tabs and a WebView. A cycle sends values around forever.
 
-A received envelope's `retain` follows the [option rules](#the-bus): a missing `retain` retains.
+A received envelope's `retain` follows the [option rules](#the-bus): a missing `retain` takes
+the channel's setting on the receiving bus, which retains unless
+[`bus.retain`](#retainchannel-enabled) turned it off.
 
 ## Setup functions
 
@@ -283,8 +360,9 @@ import {
 ### `busFrom(getBus)`
 
 Returns a frozen bus that calls `getBus()` on every call and forwards to the bus it returns, or to the
-[inert bus](#without-an-installed-bus) when it returns `undefined`. `protocol`, `version` and `tap` are
-looked up the same way, so the result has `tap` only while the bus behind it has one. `bus` itself is
+[inert bus](#without-an-installed-bus) when it returns `undefined`. `protocol`, `version`, `tap` and
+`retain` are looked up the same way, so the result has `tap` and `retain` only while the bus behind it
+has them. `bus` itself is
 `busFrom(() => globalThis.__NF_BUS__)`. A `getBus` that is not a function throws at once
 (`busFrom's getBus must be a function, got …`).
 
@@ -296,6 +374,8 @@ frameBus.emit('cart:changed', { count: 3 }); // dropped, with the warning, until
 
 const scopedBus = busFrom(() => container.resolve('bus')); // whatever the container holds now
 ```
+
+In TypeScript, cast the iframe's window first: `(iframe.contentWindow as typeof globalThis | null)`.
 
 Pass such a bus to `connectTransport` as `{ bus }`. While the iframe has no bus, the connection is
 refused with `options.bus has no tap`; connect once it has one:
@@ -323,7 +403,7 @@ Until a bus is installed, `bus` is **inert**, and so is a `busFrom` bus while it
 - checks `channel` on every method and `listener` on `on`, and throws the same `TypeError`s as a real
   bus; it doesn't check `signal` or other options;
 - then drops the call: `emit` delivers nothing, `on` returns an `off` that does nothing, `peek`
-  returns `undefined`, and `tap` is `undefined`;
+  returns `undefined`, and `tap` and `retain` are `undefined`;
 - warns on the first dropped call, once per copy of the package, naming that call:
 
 ```text

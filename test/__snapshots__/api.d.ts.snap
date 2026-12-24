@@ -1,5 +1,6 @@
 // index.d.ts
 export { bus } from './lib/global/global-bus.js';
+export { channel } from './lib/global/channel.js';
 export { connectTransport } from './lib/connect/connect.js';
 export * from './lib/domain/bus/index.js';
 export * from './lib/domain/connect/index.js';
@@ -61,6 +62,22 @@ export type Bus = {
     on<K extends ChannelName>(channel: K, listener: Listener<ChannelValue<K>>, options?: OnOptions): Unsubscribe;
     peek<K extends ChannelName>(channel: K): ChannelValue<K> | undefined;
     tap?(name: string, listener: TapListener): Tap | undefined;
+    /**
+     * Sets whether emits on `channel` that don't say so themselves are retained, for everyone on this
+     * bus. Initially `true`. Missing on a bus installed by 4.0.0.
+     */
+    retain?(channel: ChannelName, enabled: boolean): void;
+};
+export type ChannelOptions = {
+    /** Keep the last emitted value for later listeners and `peek`. Default: the channel's, see `bus.retain`. */
+    retain?: boolean | undefined;
+    /** The bus to use. Default: the installed bus. An explicit `undefined` throws. */
+    bus?: Bus;
+};
+export type Channel<K extends ChannelName> = {
+    emit(value: ChannelValue<K>): void;
+    on(listener: Listener<ChannelValue<K>>, options?: OnOptions): Unsubscribe;
+    peek(): ChannelValue<K> | undefined;
 };
 declare global {
     interface NativeFederationBus {
@@ -70,12 +87,13 @@ declare global {
         on(channel: string, listener: (value: unknown) => void, options?: OnOptions): () => void;
         peek(channel: string): unknown;
         tap?(name: string, listener: TapListener): Tap | undefined;
+        retain?(channel: string, enabled: boolean): void;
     }
     var __NF_BUS__: NativeFederationBus | undefined;
 }
 
 // lib/domain/bus/index.d.ts
-export type { Bus, ChannelName, Channels, ChannelValue, EmitOptions, Envelope, Listener, OnOptions, Tap, TapListener, Unsubscribe, } from './bus.contract.js';
+export type { Bus, Channel, ChannelName, ChannelOptions, Channels, ChannelValue, EmitOptions, Envelope, Listener, OnOptions, Tap, TapListener, Unsubscribe, } from './bus.contract.js';
 
 // lib/domain/connect/connect.contract.d.ts
 import type { Bus, Envelope, Unsubscribe } from '../bus/bus.contract.js';
@@ -99,8 +117,23 @@ export type { Connection, ConnectTransportOptions, Transport } from './connect.c
 import type { Bus } from '../domain/bus/bus.contract.js';
 export declare function busFrom(getBus: () => NativeFederationBus | undefined): Bus;
 
+// lib/global/channel.d.ts
+import type { Channel, ChannelName, ChannelOptions } from '../domain/bus/bus.contract.js';
+/**
+ * Returns a handle on one channel, so its name and `retain` setting are given once.
+ * `retain` applies to emits through this handle only.
+ */
+export declare function channel<K extends ChannelName>(name: K, options?: ChannelOptions): Channel<K>;
+
 // lib/global/global-bus.d.ts
-export declare const bus: import("../../index.js").Bus;
+import type { Bus, ChannelName, ChannelValue, EmitOptions } from '../domain/bus/bus.contract.js';
+type InstalledBus = Omit<Bus, 'emit'> & {
+    /** @deprecated Set `retain` once per channel instead: `channel(name, { retain: false })`. */
+    emit<K extends ChannelName>(channel: K, value: ChannelValue<K>, options: EmitOptions | undefined): void;
+    emit<K extends ChannelName>(channel: K, value: ChannelValue<K>, options?: EmitOptions): void;
+};
+export declare const bus: InstalledBus;
+export {};
 
 // lib/global/slot.d.ts
 import type { Bus } from '../domain/bus/bus.contract.js';

@@ -212,6 +212,8 @@ server.on('request', (req, res) => withRequestBus(() => render(req, res)));
   that one.
 - Every copy uses what is in `__NF_BUS__`, so the host's and every remote's server code use the
   current request's bus, across `await` too.
+- To turn a channel's [retention](./api.md#retainchannel-enabled) off, do it on each request's bus: call
+  `bus.retain?.('ui:toast', false)` first thing inside `withRequestBus`. At boot it does nothing.
 - Outside a request the store is empty, so a call goes to the inert bus: its arguments are checked,
   then it is dropped with the warning.
 - With a browser and a server entry, keep the `/install` import in the browser entry (in a federated

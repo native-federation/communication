@@ -23,14 +23,16 @@ type Sub = { fn: Listener<unknown>; signal?: AbortSignal };
 type Task = () => void;
 type State = {
   retained: Map<string, unknown>;
+  unretained: Set<string>;
   subs: Map<string, Set<Sub>>;
   taps: Map<string, TapListener>;
   hold: (step: Task) => void;
   enqueue: (task: Task) => void;
 };
 
-// undefined means the default (on); anything else goes through Boolean(), so `{ replay: 0 }` is off.
-const enabled = (option: unknown): boolean => option === undefined || Boolean(option);
+// undefined means the default; anything else goes through Boolean(), so `{ replay: 0 }` is off.
+const enabled = (option: unknown, byDefault = true): boolean =>
+  option === undefined ? byDefault : Boolean(option);
 
 // hold() runs a step now; anything enqueued meanwhile is delivered after it, by the outermost call.
 function createQueue() {
@@ -53,10 +55,11 @@ function createQueue() {
 }
 
 // Taps observe after the listeners, in the same task, so they see emits in delivery order.
-function emitter({ retained, subs, taps, enqueue }: State, source?: TapListener) {
+function emitter(state: State, source?: TapListener) {
+  const { retained, unretained, subs, taps, enqueue } = state;
   return (channel: string, value: unknown, options?: EmitOptions): void => {
     assertChannel(channel);
-    const retain = enabled(options?.retain);
+    const retain = enabled(options?.retain, !unretained.has(channel));
     if (retain) retained.set(channel, value);
     else retained.delete(channel);
     // The snapshots are who listened at emit time; the live checks drop whoever left since.
@@ -135,7 +138,14 @@ function opener(state: State) {
 
 export function createBus(): Bus {
   const retained = new Map<string, unknown>();
-  const state: State = { retained, subs: new Map(), taps: new Map(), ...createQueue() };
+  const unretained = new Set<string>();
+  const state: State = {
+    retained,
+    unretained,
+    subs: new Map(),
+    taps: new Map(),
+    ...createQueue(),
+  };
 
   // The untyped implementation can't satisfy Bus's generic signatures; it is checked against the global shape.
   const instance = {
@@ -148,6 +158,11 @@ export function createBus(): Bus {
       return retained.get(channel);
     },
     tap: opener(state),
+    retain: (channel: string, value: boolean): void => {
+      assertChannel(channel);
+      if (enabled(value)) unretained.delete(channel);
+      else unretained.add(channel);
+    },
   } satisfies NativeFederationBus;
   return Object.freeze(instance) as Bus;
 }

@@ -31,7 +31,7 @@ for (const file of typesFiles) {
   assert.ok(existsSync(join(dirname(manifestPath), file)), `${file} is missing`);
 }
 
-assert.deepEqual(Object.keys(main).sort(), ['bus', 'connectTransport']);
+assert.deepEqual(Object.keys(main).sort(), ['bus', 'channel', 'connectTransport']);
 assert.deepEqual(Object.keys(setup).sort(), ['busFrom', 'createBus', 'installGlobalBus']);
 assert.deepEqual(Object.keys(broadcastChannel), ['broadcastChannelTransport']);
 assert.throws(() => import.meta.resolve(`${NAME}/domain`), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });

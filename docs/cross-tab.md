@@ -46,7 +46,8 @@ bus.emit('cart:changed', { count: 3 });
   the other tab gets a copy, and class instances arrive as plain objects.
 - **One task later, in emit order.** The local `emit` still delivers synchronously.
 - **`retain` crosses too.** A retained emit is retained in the other tab, a retained `undefined`
-  included, and `{ retain: false }` clears the other tab's retained value.
+  included, and `{ retain: false }` clears the other tab's retained value. So does a plain emit after
+  [`bus.retain(channel, false)`](./api.md#retainchannel-enabled).
 - **Uncloneable values stay local.** For a value that holds a function or a DOM node, the local
   listeners get it, the error goes to `reportError` like a listener that throws, and other tabs keep
   their previous value.

@@ -65,6 +65,29 @@ function typeErrors(
     .map(d => `TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`);
 }
 
+// The lines of a fixture that an editor strikes through as deprecated.
+function deprecatedLines(file: string): string[] {
+  const path = join(app, file);
+  const source = readFileSync(path, 'utf8');
+  const service = ts.createLanguageService({
+    getScriptFileNames: () => [path],
+    getScriptVersion: () => '1',
+    getScriptSnapshot: name => {
+      const text = ts.sys.readFile(name);
+      return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
+    },
+    getCurrentDirectory: () => app,
+    getCompilationSettings: () => ({ ...COMPILER, ...RESOLUTIONS.nodenext }),
+    getDefaultLibFileName: ts.getDefaultLibFilePath,
+    fileExists: ts.sys.fileExists,
+    readFile: ts.sys.readFile,
+  });
+  return service
+    .getSuggestionDiagnostics(path)
+    .filter(d => d.reportsDeprecated)
+    .map(d => source.split('\n')[ts.getLineAndCharacterOfPosition(d.file, d.start).line]!);
+}
+
 // Stands in for a remote that ships a later copy: the built d.ts with `edit` applied, installed
 // under its own package name.
 function installRemoteCopy(edit: (contract: string) => string): void {
@@ -113,6 +136,22 @@ describe('the built package, consumed by name', () => {
   // connectTransport treats an explicit `bus: undefined` apart from a missing bus, so its type must allow one.
   it('types connectTransport under exactOptionalPropertyTypes', () => {
     expect(typeErrors('connect.ts', 'nodenext', { exactOptionalPropertyTypes: true })).toEqual([]);
+  });
+
+  it('keeps 4.0.0 uses of the type of bus.emit compiling', () => {
+    expect(typeErrors('emit-type.ts')).toEqual([]);
+  });
+
+  it('types channel under exactOptionalPropertyTypes', () => {
+    expect(typeErrors('channel.ts', 'nodenext', { exactOptionalPropertyTypes: true })).toEqual([]);
+  });
+
+  // A @deprecated on the option itself is not reported at the call: TypeScript ignores object-literal keys.
+  it('marks a bus.emit with options as deprecated, and nothing else', () => {
+    expect(typeErrors('deprecation.ts')).toEqual([]);
+    expect(deprecatedLines('deprecation.ts')).toEqual([
+      "bus.emit('a', 1, { retain: false }); // deprecated",
+    ]);
   });
 
   it.each(readdirSync(join(FIXTURES, 'typing')))(

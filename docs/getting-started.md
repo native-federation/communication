@@ -101,18 +101,27 @@ bus.peek('shell:user'); // { id: 'u-42', name: 'Ada' }, without subscribing
 
 ## Commands
 
-A **command** is a value for whoever listens right now, such as "show this toast". Emit it with
-`{ retain: false }`: the current listeners get it, and the channel keeps nothing, so a listener that
-subscribes later doesn't replay an old toast. Put the option in one helper per channel, so no call
-site can forget it:
+A **command** is a value for whoever listens right now, such as "show this toast". Emit it
+through a [`channel`](./api.md#channelname-options) handle with `retain: false`: the current listeners
+get it, and the channel keeps nothing, so a listener that subscribes later doesn't replay an old
+toast. The setting belongs to the handle, so share one handle per channel and no call site can forget
+it:
 
 ```js
 // toast.js: the only place that emits ui:toast
-export const showToast = toast => bus.emit('ui:toast', toast, { retain: false });
+import { channel } from '@softarc/native-federation-communication';
+export const toast = channel('ui:toast', { retain: false });
 
-// shell: { replay: false } ignores a retained value, in case a producer emitted without retain: false
+// any component
+toast.emit({ text: 'Saved' });
+
+// shell: { replay: false } ignores a retained value, in case a producer emitted without the handle
 bus.on('ui:toast', ({ text }) => toaster.show(text), { replay: false });
 ```
+
+To turn retention off for everyone who emits on the channel, call
+[`bus.retain?.('ui:toast', false)`](./api.md#retainchannel-enabled) in the host, or
+[per request](./recipes.md#server-side-rendering) on a server.
 
 Use each channel for one kind of value: state or commands, not both.
 
